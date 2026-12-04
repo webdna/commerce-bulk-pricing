@@ -19,6 +19,7 @@ use craft\elements\User;
 
 use craft\commerce\Plugin as Commerce;
 use craft\commerce\base\PurchasableInterface;
+use craft\commerce\helpers\Currency as CurrencyHelper;
 use craft\commerce\models\LineItem;
 use craft\commerce\models\Sale;
 use craft\commerce\records\Sale as SaleRecord;
@@ -86,7 +87,7 @@ class BulkPricingService extends Component
         if ($match) {
             $row = $match[1];
             // Commerce 5 only charges the promotional price when it is lower (see setEffectivePrice()).
-            return method_exists(LineItem::class, 'setPromotionalPrice') ? min($row->price, $row->salePrice) : $row->salePrice;
+            return method_exists(LineItem::class, 'setPromotionalPrice') ? min(CurrencyHelper::round($row->price), $row->salePrice) : $row->salePrice;
         }
 
         return (float)$purchasable->getSalePrice();
@@ -248,7 +249,7 @@ class BulkPricingService extends Component
     {
         $sales = $purchasable->getSales();
         if (!$sales) {
-            return $originalPrice;
+            return CurrencyHelper::round($originalPrice);
         }
 
         $takeOffAmount = 0;
@@ -302,7 +303,7 @@ class BulkPricingService extends Component
             $salePrice = 0;
         }
 
-        return (float)$salePrice;
+        return CurrencyHelper::round($salePrice);
     }
 
     /**

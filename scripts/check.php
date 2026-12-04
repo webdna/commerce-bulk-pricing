@@ -108,6 +108,21 @@ try {
         $applied && $applied->applied && $applied->row?->qty === 20 && $applied->field?->handle === $public->handle && $applied->order instanceof Order && !$applied->isNew);
     $notApplied = $events[3] ?? null;
     $check('TS-6 no row: applied false', $notApplied && !$notApplied->applied && $notApplied->row === null && $notApplied->field === null);
+
+    // TS-3: 10% off 49.99 and 44.99 leaves fractions of a cent, which the cart rounds away.
+    // A second variant, as Commerce memoizes the first one's purchasable for line items.
+    $cents = new Variant(['title' => 'BP check cents', 'sku' => $variant->sku . '-CENTS', 'basePrice' => 60, 'promotable' => true]);
+    $cents->setPrimaryOwner($variant->getOwner());
+    $cents->setOwner($variant->getOwner());
+    $cents->setFieldValue($public->handle, [$iso => ['iso' => $iso, '20' => '44.99', '10' => '49.99']]);
+    Craft::$app->getElements()->saveElement($cents) || $fail('variant', $cents);
+    $cents = Variant::find()->id($cents->id)->status(null)->one();
+    $rows = $service->getPriceRows($cents, null, $iso);
+    $check('TS-3 rows round the sale price', array_map(fn($r) => $r->salePrice, $rows) === [44.99, 40.49], json_encode(array_map(fn($r) => $r->salePrice, $rows)));
+    $lineItem = $commerce->getLineItems()->createLineItem(new Order(['paymentCurrency' => $iso]), $cents->id, [], 25);
+    $expected = $service->getPrice($cents, 25, null, $iso);
+    $check('TS-3 rounded line item at 25 charges price()', (float)$lineItem->getSalePrice() === $expected && $expected === 40.49,
+        "line item {$lineItem->getSalePrice()}, price() $expected");
 } catch (Throwable $e) {
     $check('fixtures', false, $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
 } finally {
